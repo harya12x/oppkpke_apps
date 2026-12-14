@@ -1,0 +1,38 @@
+# Usulan pembaruan untuk action yang dipin ke commit SHA di .github/workflows
+# dan image dasar yang dipin ke digest di Dockerfile.
+#
+# cooldown: versi baru baru diusulkan setelah berumur 7 hari. Paket/action yang
+# disusupi biasanya ketahuan dan ditarik dalam hitungan hari (tj-actions, Maret
+# 2025; worm npm, Sept 2025). PR Dependabot TIDAK pernah di-merge otomatis:
+# baca diff-nya (SHA action berubah = kode pihak ketiga baru masuk ke CI).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 3
+
+  # Digest image dasar. Hanya pembaruan patch/digest: naik minor/mayor
+  # (PHP 8.5, Node 24, Python 3.13) diputuskan manual.
+  - package-ecosystem: docker
+    directory: /docker/php
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    open-pull-requests-limit: 3

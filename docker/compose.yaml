@@ -58,8 +58,8 @@ x-php: &php
     - /srv/rpkd/secrets/rpkd.env:/var/www/html/.env:ro
     - /srv/rpkd/storage:/var/www/html/storage
   tmpfs:
-    - /tmp:size=512m,mode=1777
-    - /var/www/html/bootstrap/cache:size=16m,uid=33,gid=33,mode=0755
+    - /tmp:size=512m,mode=1777,noexec,nosuid,nodev
+    - /var/www/html/bootstrap/cache:size=16m,uid=33,gid=33,mode=0755,noexec,nosuid,nodev
 
 x-worker: &worker
   <<: *php

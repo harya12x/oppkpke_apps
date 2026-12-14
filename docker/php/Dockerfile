@@ -10,19 +10,20 @@
 # chat, import Excel, log) dipasang saat runtime (secret file & volume).
 # Dockerfile lama di root repo (single stage, node ikut di image) diganti file ini.
 # =============================================================================
-ARG PHP_IMAGE=php:8.3-fpm-trixie
-ARG COMPOSER_IMAGE=composer:2.8
-ARG NODE_IMAGE=node:22-bookworm-slim
+# Image dasar dipin ke DIGEST (bukan hanya tag): tag bisa dipindah pemiliknya
+# ke isi lain, digest tidak. Dependabot (.github/dependabot.yml, ekosistem docker)
+# mengusulkan digest baru tiap Senin setelah jeda 7 hari. Digest diambil
+# 13 Des 2026 dengan: docker buildx imagetools inspect <image>
 
 # -----------------------------------------------------------------------------
 # 0. Composer binary
 # -----------------------------------------------------------------------------
-FROM ${COMPOSER_IMAGE} AS composer
+FROM composer:2.8@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac72a02577c AS composer
 
 # -----------------------------------------------------------------------------
 # 1. Base runtime: PHP 8.3-FPM + ekstensi + paket sistem
 # -----------------------------------------------------------------------------
-FROM ${PHP_IMAGE} AS base
+FROM php:8.3-fpm-trixie@sha256:f4156d29d5d5926242b563ae311a493b2718154d3030335564a3078638a9793c AS base
 
 # SEGARKAN_OS diisi CI dengan nomor minggu (jadwal mingguan: unik per run); nilainya
 # tidak dipakai, tetapi pergantiannya menggugurkan cache lapisan apt di bawah sehingga
@@ -93,10 +94,12 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist \
 # 3. Aset frontend (Vite 8 + Tailwind 4). laravel-vite-plugin/fonts mengunduh
 #    font Instrument Sans saat build dan menyajikannya dari 'self' (cocok dengan CSP).
 # -----------------------------------------------------------------------------
-FROM ${NODE_IMAGE} AS assets
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS assets
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci --no-audit --no-fund
+# --ignore-scripts: install script paket npm tidak dijalankan saat build (pola
+# worm npm 2025 berjalan lewat postinstall).
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY vite.config.js ./
 COPY resources ./resources
 # @source di resources/css/app.css memindai view paginasi Laravel.

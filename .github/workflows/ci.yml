@@ -190,7 +190,7 @@ jobs:
       # @vite di view butuh public/build/manifest.json.
       - name: Aset Vite
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --no-audit --no-fund --ignore-scripts
           npm run build
 
       - name: PHPUnit
@@ -278,6 +278,10 @@ jobs:
             echo "lokal=${IMAGE_NAMA}:ci"
             echo "ghcr=ghcr.io/${owner}/${IMAGE_NAMA}:sha-${GITHUB_SHA}"
             echo "waktu=$(git log -1 --format=%cI)"
+            # SEGARKAN_OS di Dockerfile: nilai baru = lapisan apt dibangun ulang dengan rilis
+            # keamanan Debian terbaru. Push biasa: nomor minggu (sisanya dari cache); jadwal
+            # mingguan SELALU segar supaya Trivy tidak memindai paket yang dibekukan cache.
+            if [ "$GITHUB_EVENT_NAME" = schedule ]; then echo "segarkan=jadwal-${GITHUB_RUN_ID}"; else echo "segarkan=$(date -u +%G-W%V)"; fi
           } >> "$GITHUB_OUTPUT"
 
       # Riwayat commit di dalam image: vps1-cd menampilkan commit baru sejak versi
@@ -305,6 +309,8 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.created=${{ steps.nama.outputs.waktu }}
+          build-args: |
+            SEGARKAN_OS=${{ steps.nama.outputs.segarkan }}
           cache-from: type=gha,scope=rpkd-php
           cache-to: type=gha,mode=max,scope=rpkd-php
 
