@@ -23,7 +23,8 @@ FROM composer:2.8@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac
 # -----------------------------------------------------------------------------
 # 1. Base runtime: PHP 8.3-FPM + ekstensi + paket sistem
 # -----------------------------------------------------------------------------
-FROM php:8.3-fpm-trixie@sha256:f4156d29d5d5926242b563ae311a493b2718154d3030335564a3078638a9793c AS base
+# PHP dipatok ke rilis keamanan 17 Des 2026 (digest diambil 18 Des 2026).
+FROM php:8.3.38-fpm-trixie@sha256:c24aed77ef82ee05681d34d564b016460f26279537ee15b3ec12e1d795915075 AS base
 
 # SEGARKAN_OS diisi CI dengan nomor minggu (jadwal mingguan: unik per run); nilainya
 # tidak dipakai, tetapi pergantiannya menggugurkan cache lapisan apt di bawah sehingga
