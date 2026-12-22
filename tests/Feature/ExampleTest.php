@@ -80,6 +80,20 @@ class ExampleTest extends TestCase
 
     public function test_data_master_dan_laporan_soft_delete(): void
     {
+        // OppkpkeMasterDataSeeder merujuk id strategi/perangkat daerah/program/kegiatan
+        // dengan ANGKA tetap (1, 2, ...) → butuh AUTO_INCREMENT kembali ke 1. Rollback
+        // RefreshDatabase tidak mengembalikan AUTO_INCREMENT, jadi test lain yang
+        // berjalan lebih dulu membuat seeder gagal karena foreign key. Keluar sebentar
+        // dari transaksi uji, TRUNCATE (selalu mereset AUTO_INCREMENT, juga untuk tabel
+        // kosong), lalu masuk lagi supaya rollback di akhir test tetap berlaku.
+        DB::rollBack();
+        Schema::withoutForeignKeyConstraints(function () {
+            foreach (['laporan_oppkpke', 'sub_kegiatan', 'kegiatan', 'programs', 'perangkat_daerah', 'strategi_oppkpke'] as $t) {
+                DB::table($t)->truncate();
+            }
+        });
+        DB::beginTransaction();
+
         $this->seed(OppkpkeMasterDataSeeder::class);
 
         $this->assertSame(3, DB::table('strategi_oppkpke')->count());

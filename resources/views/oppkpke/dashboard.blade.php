@@ -116,8 +116,9 @@
 
     <div class="bg-white rounded-xl shadow-sm border p-4 md:p-6">
         <h4 class="font-semibold text-gray-800 mb-3 text-sm md:text-base">
-            <i class="fas fa-building mr-2 text-purple-500"></i>Top 10 Realisasi per Perangkat Daerah
+            <i class="fas fa-building mr-2 text-purple-500"></i>10 Perangkat Daerah dengan Realisasi Tertinggi
         </h4>
+        <p class="text-xs text-gray-500 -mt-2 mb-3">Grafik ini hanya 10 teratas. Daftar <b>semua</b> perangkat daerah ada di tabel <i>Rekap Anggaran per Perangkat Daerah</i> di bawah.</p>
         <div class="h-64 md:h-80 relative"><div class="chart-skeleton skeleton absolute inset-0"></div>
             <canvas id="chartPerangkatDaerah"></canvas>
         </div>
@@ -220,20 +221,27 @@
         <div class="px-4 md:px-6 py-4 border-b bg-gray-50 flex flex-wrap items-center justify-between gap-2">
             <h4 class="font-semibold text-gray-800 text-sm md:text-base">
                 <i class="fas fa-table mr-2 text-blue-500"></i>Rekap Anggaran per Perangkat Daerah
-                <span class="text-xs font-normal text-gray-400">({{ count($rekapPerangkat ?? []) }} perangkat daerah)</span>
+                <span class="text-xs font-normal text-gray-400">(semua {{ count($rekapPerangkat ?? []) }} perangkat daerah · TA {{ $tahun }})</span>
             </h4>
-            <div class="flex items-center gap-2">
-                <label for="rekapLimit" class="text-xs text-gray-500">Tampilkan</label>
-                <select id="rekapLimit" onchange="applyRekapLimit()"
-                        class="border border-gray-300 rounded-lg text-xs px-2 py-1.5 focus:ring-2 focus:ring-blue-500">
-                    <option value="10" selected>10</option>
-                    <option value="25">25</option>
-                    <option value="all">Semua</option>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div class="relative flex-1 sm:flex-none">
+                    <i class="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+                    <input type="search" id="rekapCari" oninput="rekapApply()" autocomplete="off"
+                           placeholder="Cari nama perangkat daerah…" aria-label="Cari nama perangkat daerah"
+                           class="w-full sm:w-60 border border-gray-300 rounded-lg text-sm pl-8 pr-2 py-1.5 focus:ring-2 focus:ring-blue-500">
+                </div>
+                <label for="rekapUrut" class="text-xs text-gray-500">Urutkan</label>
+                <select id="rekapUrut" onchange="rekapApply()"
+                        class="border border-gray-300 rounded-lg text-sm px-2 py-1.5 focus:ring-2 focus:ring-blue-500">
+                    <option value="realisasi" selected>Realisasi tertinggi</option>
+                    <option value="nama">Nama (A–Z)</option>
+                    <option value="persen">Persentase terendah</option>
+                    <option value="terakhir">Paling lama tidak diperbarui</option>
                 </select>
             </div>
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[500px]">
+            <table class="w-full text-sm min-w-[820px]">
                 <thead class="bg-gray-100">
                     <tr>
                         <th class="px-3 md:px-4 py-3 text-left font-medium text-gray-700 text-xs">No</th>
@@ -241,17 +249,33 @@
                         <th class="px-3 md:px-4 py-3 text-right font-medium text-gray-700 text-xs">Alokasi</th>
                         <th class="px-3 md:px-4 py-3 text-right font-medium text-gray-700 text-xs">Realisasi</th>
                         <th class="px-3 md:px-4 py-3 text-center font-medium text-gray-700 text-xs">Progress</th>
+                        <th class="px-3 md:px-4 py-3 text-center font-medium text-gray-700 text-xs" title="Sub kegiatan yang sudah diisi realisasinya / seluruh sub kegiatan perangkat daerah">Sub Kegiatan Terisi Realisasi</th>
+                        <th class="px-3 md:px-4 py-3 text-left font-medium text-gray-700 text-xs">Terakhir Diperbarui</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y" id="rekapBody">
                     @foreach($rekapPerangkat ?? [] as $index => $item)
                     @php
-                        $persen     = ($item['alokasi'] ?? 0) > 0 ? round((($item['realisasi'] ?? 0) / $item['alokasi']) * 100, 1) : 0;
+                        $persen     = $item['persen'] ?? 0;
                         $colorClass = $persen >= 80 ? 'bg-green-500' : ($persen >= 50 ? 'bg-yellow-500' : 'bg-red-500');
                     @endphp
-                    <tr class="hover:bg-gray-50 rekap-row" data-index="{{ $index }}">
-                        <td class="px-3 md:px-4 py-2.5 text-gray-500 text-xs">{{ $index + 1 }}</td>
-                        <td class="px-3 md:px-4 py-2.5 font-medium text-xs md:text-sm">{{ $item['nama'] }}</td>
+                    <tr class="hover:bg-gray-50 rekap-row"
+                        data-nama="{{ mb_strtolower($item['nama']) }}"
+                        data-realisasi="{{ $item['realisasi'] }}"
+                        data-alokasi="{{ $item['alokasi'] }}"
+                        data-persen="{{ $persen }}"
+                        data-terakhir="{{ $item['terakhir_unix'] ?? 0 }}">
+                        <td class="px-3 md:px-4 py-2.5 text-gray-500 text-xs rekap-no">{{ $index + 1 }}</td>
+                        <td class="px-3 md:px-4 py-2.5 text-xs md:text-sm">
+                            <a href="{{ route('oppkpke.matrix', ['tahun' => $tahun, 'perangkat_daerah_id' => $item['id']]) }}"
+                               class="font-medium text-gray-800 hover:text-blue-600 hover:underline"
+                               title="Lihat rincian {{ $item['nama'] }} di Matriks">{{ $item['nama'] }}</a>
+                            @if(! $item['ada_data'])
+                                <span class="ml-1 inline-block text-[11px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">Belum ada data</span>
+                            @elseif($item['realisasi'] <= 0)
+                                <span class="ml-1 inline-block text-[11px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">Belum ada realisasi</span>
+                            @endif
+                        </td>
                         <td class="px-3 md:px-4 py-2.5 text-right font-mono text-xs">Rp {{ number_format($item['alokasi'], 0, ',', '.') }}</td>
                         <td class="px-3 md:px-4 py-2.5 text-right font-mono text-green-600 text-xs">Rp {{ number_format($item['realisasi'], 0, ',', '.') }}</td>
                         <td class="px-3 md:px-4 py-2.5">
@@ -262,15 +286,29 @@
                                 <span class="text-xs font-medium w-10">{{ $persen }}%</span>
                             </div>
                         </td>
+                        <td class="px-3 md:px-4 py-2.5 text-center text-xs text-gray-700 whitespace-nowrap">
+                            {{ $item['sub_realisasi'] }} <span class="text-gray-400">dari</span> {{ $item['sub_total'] }}
+                        </td>
+                        <td class="px-3 md:px-4 py-2.5 text-xs text-gray-600 whitespace-nowrap">
+                            {{ $item['terakhir_label'] ? $item['terakhir_label'] . ' WITA' : '—' }}
+                        </td>
                     </tr>
                     @endforeach
+                    <tr id="rekapKosong" class="hidden">
+                        <td colspan="7" class="px-4 py-8 text-center text-gray-500 text-sm">
+                            <i class="fas fa-magnifying-glass mr-1 text-gray-400"></i>
+                            Tidak ada perangkat daerah dengan nama "<span id="rekapKosongQ"></span>".
+                        </td>
+                    </tr>
                     @if(empty($rekapPerangkat))
-                    <tr><td colspan="5" class="px-4 py-8 text-center text-gray-400 text-sm">Belum ada data anggaran.</td></tr>
+                    <tr><td colspan="7" class="px-4 py-8 text-center text-gray-400 text-sm">Belum ada data anggaran.</td></tr>
                     @endif
                 </tbody>
             </table>
         </div>
-        <div id="rekapMoreInfo" class="px-4 md:px-6 py-2.5 border-t bg-gray-50 text-xs text-gray-500 hidden"></div>
+        <div id="rekapMoreInfo" class="px-4 md:px-6 py-2.5 border-t bg-gray-50 text-xs text-gray-500">
+            Menampilkan semua perangkat daerah. Klik nama perangkat daerah untuk melihat rinciannya di Matriks.
+        </div>
     </div>
 
     {{-- ── QUICK ACCESS ────────────────────────────────────── --}}
@@ -311,26 +349,39 @@
 var statsPerStrategi = @json($stats['per_strategi'] ?? []);
 var rekapPerangkat   = @json($rekapPerangkat ?? []);
 
-// ── Rekap Anggaran per Perangkat Daerah — toggle 10 / 25 / Semua ──────
-function applyRekapLimit() {
-    var sel   = document.getElementById('rekapLimit');
-    var rows  = document.querySelectorAll('#rekapBody .rekap-row');
-    var info  = document.getElementById('rekapMoreInfo');
-    var limit = sel.value === 'all' ? rows.length : parseInt(sel.value, 10);
+// ── Rekap Anggaran per Perangkat Daerah — SEMUA PD, bisa dicari & diurutkan ──
+function rekapApply() {
+    var body = document.getElementById('rekapBody');
+    if (!body) return;
+    var q    = (document.getElementById('rekapCari').value || '').trim().toLowerCase();
+    var urut = document.getElementById('rekapUrut').value;
+    var rows = Array.prototype.slice.call(body.querySelectorAll('.rekap-row'));
+    var n    = function (tr, k) { return parseFloat(tr.getAttribute('data-' + k)) || 0; };
+    var nama = function (a, b) { return a.getAttribute('data-nama').localeCompare(b.getAttribute('data-nama'), 'id'); };
 
-    rows.forEach(function (tr, i) {
-        tr.style.display = (i < limit) ? '' : 'none';
+    rows.sort(function (a, b) {
+        if (urut === 'nama')     return nama(a, b);
+        if (urut === 'persen')   return (n(a, 'persen') - n(b, 'persen')) || (n(b, 'alokasi') - n(a, 'alokasi')) || nama(a, b);
+        if (urut === 'terakhir') return (n(a, 'terakhir') - n(b, 'terakhir')) || nama(a, b);
+        return (n(b, 'realisasi') - n(a, 'realisasi')) || nama(a, b);
     });
 
-    var shown = Math.min(limit, rows.length);
-    if (rows.length > shown) {
-        info.textContent = 'Menampilkan ' + shown + ' dari ' + rows.length + ' perangkat daerah (urut realisasi tertinggi).';
-        info.classList.remove('hidden');
-    } else {
-        info.classList.add('hidden');
-    }
+    var kosong = document.getElementById('rekapKosong');
+    var shown  = 0;
+    rows.forEach(function (tr) {
+        body.insertBefore(tr, kosong);
+        var cocok = !q || tr.getAttribute('data-nama').indexOf(q) !== -1;
+        tr.style.display = cocok ? '' : 'none';
+        if (cocok) { shown++; tr.querySelector('.rekap-no').textContent = shown; }
+    });
+
+    kosong.classList.toggle('hidden', !(rows.length && shown === 0));
+    document.getElementById('rekapKosongQ').textContent = q;
+    document.getElementById('rekapMoreInfo').textContent = q
+        ? 'Ditemukan ' + shown + ' dari ' + rows.length + ' perangkat daerah. Klik nama perangkat daerah untuk melihat rinciannya di Matriks.'
+        : 'Menampilkan semua ' + rows.length + ' perangkat daerah. Klik nama perangkat daerah untuk melihat rinciannya di Matriks.';
 }
-document.addEventListener('DOMContentLoaded', applyRekapLimit);
+document.addEventListener('DOMContentLoaded', rekapApply);
 
 var strategiLabels    = statsPerStrategi.map(function(s) { return s.nama.length > 22 ? s.nama.substring(0, 22) + '…' : s.nama; });
 var strategiAlokasi   = statsPerStrategi.map(function(s) { return +(s.alokasi)   || 0; });

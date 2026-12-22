@@ -32,6 +32,14 @@ class OppkpkeController extends Controller
     public const PROGRAM_PLACEHOLDER  = 'Program (belum diisi)';
     public const KEGIATAN_PLACEHOLDER = 'Kegiatan (belum diisi)';
 
+    /** "27 Nov 2026, 09.37" (waktu WITA yang sudah dikonversi pemanggil). */
+    private static function tanggalSingkat(\Carbon\CarbonInterface $t): string
+    {
+        $bulan = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+        return $t->format('j') . ' ' . $bulan[(int) $t->format('n')] . ' ' . $t->format('Y') . ', ' . $t->format('H.i');
+    }
+
     /** Pesan bila yang hendak dibuat/diberi nama sama ternyata ada di Data Terhapus. */
     private static function pesanDiDataTerhapus(string $label, string $nama): string
     {
@@ -223,7 +231,10 @@ class OppkpkeController extends Controller
 
         // Rekap per perangkat daerah — SEMUA PD aktif (yang tanpa data tetap muncul
         // dengan nilai 0). Satu query agregat via tabel programs (bukan relasi per-row)
-        // lalu digabung dengan seluruh PD aktif. Tabel di view punya toggle 10/25/Semua.
+        // lalu digabung dengan seluruh PD aktif. Tabel di view menampilkan SEMUA PD
+        // (bisa dicari & diurutkan) beserta jumlah sub kegiatan terisi dan kapan
+        // terakhir diperbarui — dulu hanya 10 teratas, sehingga PD dengan realisasi
+        // kecil dikira "datanya tidak masuk".
         $sumsPerPd = \DB::table('laporan_oppkpke as lo')
             ->join('sub_kegiatan as sk', 'lo.sub_kegiatan_id', '=', 'sk.id')
             ->join('kegiatan as k',      'sk.kegiatan_id',     '=', 'k.id')
@@ -234,20 +245,42 @@ class OppkpkeController extends Controller
             ->select(
                 'p.perangkat_daerah_id as pd_id',
                 \DB::raw('SUM(lo.alokasi_anggaran) as alokasi'),
-                \DB::raw('SUM(lo.realisasi_total)  as realisasi')
+                \DB::raw('SUM(lo.realisasi_total)  as realisasi'),
+                \DB::raw('SUM(CASE WHEN lo.realisasi_total > 0 THEN 1 ELSE 0 END) as sub_realisasi'),
+                \DB::raw('MAX(lo.updated_at) as terakhir')
             )
             ->get()
             ->keyBy('pd_id');
 
+        // Jumlah sub kegiatan aktif per PD — penyebut yang sama dengan "Total" di
+        // halaman Input Data operator.
+        $subPerPd = \DB::table('sub_kegiatan as sk')
+            ->join('kegiatan as k', 'sk.kegiatan_id', '=', 'k.id')
+            ->join('programs as p', 'k.program_id',   '=', 'p.id')
+            ->where('sk.is_active', true)
+            ->groupBy('p.perangkat_daerah_id')
+            ->selectRaw('p.perangkat_daerah_id as pd_id, COUNT(*) as n')
+            ->pluck('n', 'pd_id');
+
         $rekapPerangkat = PerangkatDaerah::where('is_active', true)
             ->orderBy('nama')
             ->get(['id', 'nama'])
-            ->map(function ($pd) use ($sumsPerPd) {
-                $row = $sumsPerPd->get($pd->id);
+            ->map(function ($pd) use ($sumsPerPd, $subPerPd) {
+                $row       = $sumsPerPd->get($pd->id);
+                $alokasi   = (float) ($row->alokasi   ?? 0);
+                $realisasi = (float) ($row->realisasi ?? 0);
+                $terakhir  = $row?->terakhir ? \Carbon\Carbon::parse($row->terakhir, 'UTC')->setTimezone('Asia/Makassar') : null;
                 return [
-                    'nama'      => $pd->nama,
-                    'alokasi'   => (float) ($row->alokasi   ?? 0),
-                    'realisasi' => (float) ($row->realisasi ?? 0),
+                    'id'             => $pd->id,
+                    'nama'           => $pd->nama,
+                    'alokasi'        => $alokasi,
+                    'realisasi'      => $realisasi,
+                    'persen'         => $alokasi > 0 ? round(($realisasi / $alokasi) * 100, 1) : 0,
+                    'ada_data'       => (bool) $row,
+                    'sub_total'      => (int) ($subPerPd[$pd->id] ?? 0),
+                    'sub_realisasi'  => (int) ($row->sub_realisasi ?? 0),
+                    'terakhir_unix'  => $terakhir ? $terakhir->getTimestamp() : 0,
+                    'terakhir_label' => $terakhir ? self::tanggalSingkat($terakhir) : null,
                 ];
             })
             ->sortByDesc('realisasi')
